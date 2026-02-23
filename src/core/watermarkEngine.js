@@ -356,9 +356,22 @@ export class WatermarkEngine {
                 config: fallbackConfig,
                 score: Number.POSITIVE_INFINITY,
                 confidence: 0,
-                mode: 'fallback'
+                mode: 'fallback',
+                candidateScores: {}
             };
         }
+
+        const candidateScores = {};
+        const candidateDetails = {};
+        candidates.forEach((candidate) => {
+            candidateScores[candidate.size] = candidate.score;
+            candidateDetails[candidate.size] = {
+                size: candidate.size,
+                score: candidate.score,
+                position: candidate.position,
+                config: candidate.config
+            };
+        });
 
         candidates.sort((a, b) => a.score - b.score);
         const best = candidates[0];
@@ -373,7 +386,9 @@ export class WatermarkEngine {
             config: best.config,
             score: best.score,
             confidence,
-            mode: 'auto'
+            mode: 'auto',
+            candidateScores,
+            candidateDetails
         };
     }
 

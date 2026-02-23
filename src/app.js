@@ -11,7 +11,9 @@ let processedCount = 0;
 let zoom = null;
 let processingVersion = 0;
 const AUTO_DETECT_MAX_SCORE = 0.12;
-const AUTO_DETECT_MIN_CONFIDENCE = 0.001;
+const AUTO_DETECT_MARGIN_TOLERANCE = 6;
+const AUTO_DETECT_LARGE_SCORE = 0.05;
+const AUTO_DETECT_SMALL_SCORE = 0.02;
 
 // dom elements references
 const uploadArea = document.getElementById('uploadArea');
@@ -103,15 +105,50 @@ function getAutoDetectedMode(detectedInfo) {
         return null;
     }
 
-    const sizeMode = detectedInfo.size === 96 ? 'large' : detectedInfo.size === 48 ? 'small' : null;
-    if (!sizeMode) return null;
+    const details = detectedInfo.candidateDetails || {};
+    const small = details[48];
+    const large = details[96];
 
-    const score = Number.isFinite(detectedInfo.score) ? detectedInfo.score : Number.POSITIVE_INFINITY;
-    const confidence = Number.isFinite(detectedInfo.confidence) ? detectedInfo.confidence : 0;
-    const isConfident = score <= AUTO_DETECT_MAX_SCORE
-        && (score === 0 || confidence >= AUTO_DETECT_MIN_CONFIDENCE);
+    const isNear = (value, target) =>
+        Number.isFinite(value) && Math.abs(value - target) <= AUTO_DETECT_MARGIN_TOLERANCE;
 
-    return isConfident ? sizeMode : null;
+    const isSmallStrong = Boolean(
+        small
+        && Number.isFinite(small.score)
+        && small.score <= AUTO_DETECT_SMALL_SCORE
+        && isNear(small?.config?.marginRight, 32)
+        && isNear(small?.config?.marginBottom, 32)
+    );
+
+    const isLargeStrong = Boolean(
+        large
+        && Number.isFinite(large.score)
+        && large.score <= AUTO_DETECT_LARGE_SCORE
+        && isNear(large?.config?.marginRight, 64)
+        && isNear(large?.config?.marginBottom, 64)
+    );
+
+    if (isLargeStrong && !isSmallStrong) {
+        return 'large';
+    }
+
+    if (isSmallStrong && !isLargeStrong) {
+        return 'small';
+    }
+
+    if (isLargeStrong && isSmallStrong) {
+        return null;
+    }
+
+    if (small && !large) {
+        return small.score <= AUTO_DETECT_MAX_SCORE ? 'small' : null;
+    }
+
+    if (large && !small) {
+        return large.score <= AUTO_DETECT_MAX_SCORE ? 'large' : null;
+    }
+
+    return null;
 }
 
 async function tryAutoDetectAndTrigger(item, expectedVersion = processingVersion) {

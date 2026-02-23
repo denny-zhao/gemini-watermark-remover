@@ -10,6 +10,8 @@ let imageQueue = [];
 let processedCount = 0;
 let zoom = null;
 let processingVersion = 0;
+const AUTO_DETECT_MAX_SCORE = 0.12;
+const AUTO_DETECT_MIN_CONFIDENCE = 0.001;
 
 // dom elements references
 const uploadArea = document.getElementById('uploadArea');
@@ -83,6 +85,55 @@ function buildManualWatermarkInfo(width, height, config = getSelectedWatermarkCo
         config,
         mode: 'manual'
     };
+}
+
+function setWatermarkMode(mode, triggerChange = false) {
+    if (!watermarkMode) return false;
+    const input = watermarkMode.querySelector(`input[name="watermarkMode"][value="${mode}"]`);
+    if (!input) return false;
+    input.checked = true;
+    if (triggerChange) {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return true;
+}
+
+function getAutoDetectedMode(detectedInfo) {
+    if (!detectedInfo || detectedInfo.mode !== 'auto') {
+        return null;
+    }
+
+    const sizeMode = detectedInfo.size === 96 ? 'large' : detectedInfo.size === 48 ? 'small' : null;
+    if (!sizeMode) return null;
+
+    const score = Number.isFinite(detectedInfo.score) ? detectedInfo.score : Number.POSITIVE_INFINITY;
+    const confidence = Number.isFinite(detectedInfo.confidence) ? detectedInfo.confidence : 0;
+    const isConfident = score <= AUTO_DETECT_MAX_SCORE
+        && (score === 0 || confidence >= AUTO_DETECT_MIN_CONFIDENCE);
+
+    return isConfident ? sizeMode : null;
+}
+
+async function tryAutoDetectAndTrigger(item, expectedVersion = processingVersion) {
+    if (getSelectedWatermarkConfig()) return false;
+    if (!engine || !item) return false;
+
+    try {
+        const img = await ensureItemPrepared(item);
+        if (expectedVersion !== processingVersion) return false;
+        if (getSelectedWatermarkConfig()) return false;
+
+        const detectedInfo = await engine.detectWatermarkInfo(img);
+        if (expectedVersion !== processingVersion) return false;
+
+        const mode = getAutoDetectedMode(detectedInfo);
+        if (!mode) return false;
+
+        return setWatermarkMode(mode, true);
+    } catch (error) {
+        console.warn('auto-detect watermark mode failed:', error);
+        return false;
+    }
 }
 
 function clearWatermarkSelection() {
@@ -270,6 +321,7 @@ async function handleFiles(files) {
         singlePreview.style.display = 'block';
         multiPreview.style.display = 'none';
         await prepareSinglePreview(imageQueue[0], currentVersion);
+        await tryAutoDetectAndTrigger(imageQueue[0], currentVersion);
     } else {
         singlePreview.style.display = 'none';
         multiPreview.style.display = 'block';
@@ -278,6 +330,7 @@ async function handleFiles(files) {
         multiPreview.scrollIntoView({ behavior: 'smooth', block: 'start' });
         imageQueue.forEach(item => createImageCard(item));
         await prepareMultiPreview(currentVersion);
+        await tryAutoDetectAndTrigger(imageQueue[0], currentVersion);
     }
 }
 

@@ -116,9 +116,12 @@ export class WatermarkEngine {
     /**
      * Remove watermark from image based on watermark size
      * @param {HTMLImageElement|HTMLCanvasElement} image - Input image
-     * @returns {Promise<HTMLCanvasElement>} Processed canvas
+     * @param {Object} options - Options {watermarkInfo, returnInfo}
+     * @returns {Promise<HTMLCanvasElement|Object>} Processed canvas or {canvas, watermarkInfo}
      */
-    async removeWatermarkFromImage(image) {
+    async removeWatermarkFromImage(image, options = {}) {
+        const { watermarkInfo = null, returnInfo = false } = options;
+
         // Create canvas to process image
         const canvas = document.createElement('canvas');
         canvas.width = image.width;
@@ -131,9 +134,9 @@ export class WatermarkEngine {
         // Get image data
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-        // Detect watermark configuration
-        const config = detectWatermarkConfig(canvas.width, canvas.height);
-        const position = calculateWatermarkPosition(canvas.width, canvas.height, config);
+        // Use provided watermark info when available; fallback to size-based detection
+        const config = watermarkInfo?.config || detectWatermarkConfig(canvas.width, canvas.height);
+        const position = watermarkInfo?.position || calculateWatermarkPosition(canvas.width, canvas.height, config);
 
         // Get alpha map for watermark size
         const alphaMap = await this.getAlphaMap(config.logoSize);
@@ -143,6 +146,17 @@ export class WatermarkEngine {
 
         // Write processed image data back to canvas
         ctx.putImageData(imageData, 0, 0);
+
+        if (returnInfo) {
+            return {
+                canvas,
+                watermarkInfo: {
+                    size: config.logoSize,
+                    position,
+                    config
+                }
+            };
+        }
 
         return canvas;
     }

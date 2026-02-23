@@ -110,10 +110,13 @@ By capturing the watermark on a known solid background, we reconstruct the exact
 
 ## Detection Rules
 
-| Image Dimension Condition | Watermark Size | Right Margin | Bottom Margin |
-| :--- | :--- | :--- | :--- |
-| Width > 1024 **AND** Height > 1024 | 96×96 | 64px | 64px |
-| Otherwise | 48×48 | 32px | 32px |
+The engine now detects watermark parameters from image content automatically:
+
+- Tries both watermark sizes (`48×48`, `96×96`)
+- Searches multiple bottom-right margin candidates
+- Scores each candidate using the watermark alpha map and picks the best match
+
+If detection cannot produce a valid candidate, it falls back to the legacy size-based rule.
 
 ## Project Structure
 

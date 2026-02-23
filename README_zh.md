@@ -109,10 +109,13 @@ $$original = \frac{watermarked - \alpha \cdot logo}{1 - \alpha}$$
 
 ## 水印检测规则
 
-| 图像尺寸条件 | 水印尺寸 | 右边距 | 下边距 |
-|------------|---------|--------|--------|
-| 宽 > 1024 **且** 高 > 1024 | 96×96 | 64px | 64px |
-| 其他情况 | 48×48 | 32px | 32px |
+引擎现在会基于图像内容自动检测水印参数：
+
+- 同时尝试 `48×48` 和 `96×96` 两种水印尺寸
+- 在右下角区域搜索多组边距候选位置
+- 使用水印 alpha map 对候选位置打分，选择最佳匹配
+
+如果自动检测失败，会回退到旧的基于分辨率的规则。
 
 ## 项目结构
 
@@ -180,14 +183,14 @@ export function removeWatermark(imageData, alphaMap, position) {
 ```javascript
 export class WatermarkEngine {
     async removeWatermarkFromImage(image) {
-        // 1. 检测水印尺寸
-        const config = detectWatermarkConfig(width, height);
+        // 1. 自动检测水印尺寸和位置
+        const watermarkInfo = await this.detectWatermarkInfo(image);
 
         // 2. 获取 alpha map
-        const alphaMap = await this.getAlphaMap(config.logoSize);
+        const alphaMap = await this.getAlphaMap(watermarkInfo.size);
 
         // 3. 移除水印
-        removeWatermark(imageData, alphaMap, position);
+        removeWatermark(imageData, alphaMap, watermarkInfo.position);
 
         return canvas;
     }
